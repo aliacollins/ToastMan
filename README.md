@@ -83,7 +83,7 @@ No pricing tiers. No feature gates. No vendor lock-in. Just run `docker-compose 
 ### Docker (recommended)
 
 ```bash
-git clone https://github.com/Arpanjha/toastman.git
+git clone https://github.com/aliacollins/ToastMan.git
 cd toastman
 cp .env.example .env
 # Edit .env — at minimum set JWT_SECRET, NEXTAUTH_SECRET, and ADMIN_SECRET

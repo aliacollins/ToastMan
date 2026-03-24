@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum HttpMethod {
+  GET
+  POST
+  PUT
+  PATCH
+  DELETE
+  HEAD
+}
+
+enum MonitorStatus {
+  UP
+  DOWN
+  UNKNOWN
+}
+
+enum ChannelType {
+  EMAIL
+  SLACK
+  DISCORD
+  WEBHOOK
+}
+
+enum AlertType {
+  DOWN
+  RECOVERY
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  isAdmin      Boolean  @default(false)
+  isDisabled   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  monitors      Monitor[]
+  alertChannels AlertChannel[]
+  collections   Collection[]
+  environments  Environment[]
+  statusPages   StatusPage[]
+  adminLogs     AdminAuditLog[]
+}
+
+model AdminAuditLog {
+  id        String   @id @default(uuid())
+  adminId   String
+  action    String   // e.g. "disable_user", "change_plan", "admin_login"
+  targetId  String?  // user ID or resource ID affected
+  details   Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, createdAt])
+}
+
+model Monitor {
+  id             String        @id @default(uuid())
+  userId         String
+  name           String
+  url            String
+  method         HttpMethod    @default(GET)
+  headers        Json?
+  body           Json?
+  interval       Int           @default(300) // seconds
+  timeout        Int           @default(30)  // seconds
+  expectedStatus Int?          @default(200)
+  isActive       Boolean       @default(true)
+  lastStatus     MonitorStatus @default(UNKNOWN)
+  lastCheckedAt  DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checks         MonitorCheck[]
+  monitorAlerts  MonitorAlert[]
+  alertLogs      AlertLog[]
+
+  @@index([userId])
+  @@index([isActive, lastCheckedAt])
+}
+
+model MonitorCheck {
+  id           String        @id @default(uuid())
+  monitorId    String
+  status       MonitorStatus
+  responseTime Int           // milliseconds
+  statusCode   Int?
+  error        String?
+  createdAt    DateTime      @default(now())
+
+  monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, createdAt])
+}
+
+model AlertChannel {
+  id       String      @id @default(uuid())
+  userId   String
+  type     ChannelType
+  name     String
+  config   Json        // { email, webhookUrl, etc. }
+  isActive Boolean     @default(true)
+  createdAt DateTime   @default(now())
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monitorAlerts MonitorAlert[]
+  alertLogs     AlertLog[]
+
+  @@index([userId])
+}
+
+model MonitorAlert {
+  monitorId String
+  channelId String
+
+  monitor Monitor      @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  channel AlertChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([monitorId, channelId])
+}
+
+model AlertLog {
+  id        String    @id @default(uuid())
+  monitorId String
+  channelId String
+  type      AlertType
+  message   String
+  sentAt    DateTime  @default(now())
+
+  monitor Monitor      @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  channel AlertChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, sentAt])
+}
+
+model Collection {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requests Request[]
+
+  @@index([userId])
+}
+
+model Request {
+  id           String     @id @default(uuid())
+  collectionId String
+  name         String
+  url          String
+  method       HttpMethod @default(GET)
+  headers      Json?
+  body         Json?
+  sortOrder    Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@index([collectionId, sortOrder])
+}
+
+model Environment {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  variables Json     // { key: value, ... }
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model StatusPage {
+  id           String  @id @default(uuid())
+  userId       String
+  slug         String  @unique
+  title        String
+  description  String?
+  monitorIds   Json    // string[] of monitor IDs
+  isPublic     Boolean @default(true)
+  customDomain String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

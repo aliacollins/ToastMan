@@ -1,0 +1,9 @@
+FROM node:20-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY . .
+RUN npx prisma generate
+# Use tsx to run TypeScript directly
+RUN npm install -g tsx
+CMD ["tsx", "src/worker/index.ts"]
